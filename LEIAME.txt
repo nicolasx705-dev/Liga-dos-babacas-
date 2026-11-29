@@ -1,0 +1,123 @@
+MONO, o Catador de Goticas - MOBA 2D isometrico em Lua (LOVE2D 11.x)
+
+Como rodar:
+  1. Instale o LOVE2D 11.x: https://love2d.org
+  2. Arraste mono-moba.love (ou esta pasta) para cima do love.exe,
+     ou rode no terminal:  love mono-moba.love   /   love .
+
+Controles:
+  Clique (esq. ou dir.) no chao: mover | em inimigo: atacar
+  Q  Ossos Arremessados (tiro em linha)   W  Lamento (ataque veloz)
+  E  Queixada (avanco + stun)             R  Chuva de Goticas (custa 3 goticas)
+  Passiva: pegue as gotas roxas pelo mapa para acumular goticas
+  Enter reinicia apos o fim | Esc sai
+
+Mapa: assets/map.png (arena gotica simetrica) com 3 lanes (topo, meio pelas pontes, baixo),
+acampamentos de goticas nas clareiras da selva e minimapa no canto.
+
+Minions: Cachorro (guerreiro, corpo a corpo) e Pombo Mago (a distancia, lanca orbes). Sprites em assets/pets.
+
+--- Mata e pedra em 3D, com colisao (novo) ---
+  assets/collision.png  grade de colisao (1 pixel = 8 px do mapa):
+                        preto = livre | branco = mata | cinza = pedra.
+                        Pode editar no seu editor de imagens para ajustar paredes.
+  Mata e pedra viram blocos com altura (copa mais alta no miolo, borda mais baixa),
+  com sombra no chao; as unidades passam por tras e a silhueta do Mono aparece
+  quando ele fica escondido atras de um bloco.
+  Unidades nao atravessam mata/pedra: andam contornando (A*). O Q (ossos) bate nas
+  paredes e o E (queixada) para antes delas.
+  Ajuste de altura: TREE_H, TREE_EDGE, ROCK_H, ROCK_EDGE no inicio do main.lua.
+
+--- Luminha: bike e ult novas ---
+  E (Passeio pelo valao): ela sobe na bike e VOCE pilota. A bike vira em direcao ao cursor do mouse
+     (quanto mais rapida, mais aberta a curva). Cliques ficam desligados enquanto pedala.
+     Ela anda ate cair: bater em parede/borda/torre, ficar sem folego (barra acima dela, ~6,5s) ou ser atordoada.
+     Aperte E de novo para descer sem cair. Atropelar minions/herois da dano, lentidao e atordoa; deixa trilha de lama.
+  R (Finamentos): escolha o inimigo perto do cursor. Ele e quem estiver por perto vao para outra dimensao
+     (arena com cemiterio) junto com a Luminha, que ganha uma FOICE: o ataque basico vira onda de corte
+     de longo alcance (340) que atravessa todo mundo na linha. So quem esta dentro da arena se acerta.
+     Dura 8s (ou ate todos la dentro cairem); ao fim, quem sobrar toma o golpe final.
+
+--- Mapa e torres (v3) ---
+  Mapa maior: KW = 2.2 no inicio do main.lua (era 1.5). Quanto maior, mais espaco entre as coisas.
+  Agua dos rios agora bloqueia (valor cinza-escuro 40 no collision.png); as pontes continuam livres.
+  Torres: dano 85 (era 38), tiro a cada 1,0s, alcance 280, e tiros seguidos no mesmo alvo ganham ate +125%.
+  Prioridade das torres: 1) heroi inimigo que bateu em heroi aliado nos ultimos 2,5s, 2) tropas, 3) herois.
+
+
+--- JAJ, o Mago da Cachaca (novo personagem, 3o card do menu / tecla 3) ---
+  Gambazinha-mago de chapeu estrelado, fone de ouvido e aventalzinho. Ataque basico: coracaozinho (a distancia).
+  Q  Fone Merda      garrafa de AGUA na mao (onda azul): EMPURRA o inimigo. Garrafa de CACHACA (onda roxa): PUXA ate o JAJ.
+  W  Agua ou Cachaca arremessa a garrafa que esta na mao e troca para a outra.
+                     Agua: area que cura aliados (burst + cura por 3s). Cachaca: explosao de dano + fogo por 3s.
+  Tab                troca a garrafa sem gastar a habilidade (a garrafa da mao define o E).
+  E  (garrafa AGUA)     Tapinha na Bunda: aliado (minion) perto do cursor ganha +vel. de movimento e de ataque por 7s.
+                        Sem aliado por perto, ela da o tapinha em si mesma (4s).
+  E  (garrafa CACHACA)  Xinga o inimigo: silencio (nao consegue atacar) + lentidao por 3s.
+  R  Festa das Gatinhas (extra, a ficha nao trazia ult) area de 6,5s (JAJ fica de peito de fora ate acabar) que cura e acelera aliados, e da escudo ao JAJ.
+  P  Aventalzinho    a cada 8s sem escudo, ganha um escudo de 90 que absorve dano antes da vida.
+  Pegar gota roxa: +50 de vida. Sprites em assets/jaj (recortados da folha enviada); ajuste o tamanho em JAJ.SC no main.lua.
+
+--- Mudancas (v6) ---
+  Mapa maior: KW = 3.0 (era 2.2).
+  Heroi inimigo agora e a Luminha (IA, corpo a corpo) no lugar da Gotica Rainha.
+  Aliado: Mono controlado pela IA ajuda seu time na lane (segue as tropas, ataca e recua com pouca vida).
+
+--- v8 ---
+  Mapa ainda maior: KW = 4.0.
+  Goticas coletaveis agora so existem quando voce joga de Mono, e usam o sprite da gotica (igual a Gotica Rainha).
+  Sistema de gold: renda passiva (2/s) + abates (minion 18, torre 150, heroi 250; voce leva tudo, o time ajuda com 40%).
+  Loja: aperte B (perto do seu nucleo) e use 1-4: Osso Afiado, Colar Gotico, Botas Roxas, Elixir Roxo.
+
+--- v9: inventario e venda ---
+  Inventario de 6 slots (aparece ao lado das habilidades). Na loja (B, perto do nucleo):
+  comprar = clique no item ou teclas 1-4 | vender = clique no slot ou Shift+1-6 (devolve 60% do preco; o bonus do item some).
+
+--- v10 ---
+  Mapa ainda maior: KW = 5.5 (era 4.0).
+
+--- v11 ---
+  Paredes 3D mais altas (TREE_H/ROCK_H no main.lua).
+  Fog of war: voce so ve herois e minions inimigos dentro da visao dos seus (heroi 430, minion 300, torre 480, nucleo 450).
+  O resto do mapa fica escurecido; inimigos fora da visao somem (mapa, barra da lane e clique tambem). Torres/nucleo inimigos ficam visiveis.
+  Ajuste os raios em VIS_R.
+
+--- v12 ---
+  A visao do fog of war agora e bloqueada por parede: raycast contra a grade (inimigo atras de parede some e a area
+  escura acompanha o formato das paredes). Torres/nucleo calculam o campo de visao uma vez so (estaticos).
+
+--- v13: MAPA NOVO ---
+  assets/map.png (2560x2464) e assets/collision.png (160x154) gerados proceduralmente (layout simetrico):
+  3 lanes de pedra com tochas, bases com plaza e emblema, selva com 8 clareiras (aneis de runas) ligadas por trilhas,
+  rio central com ponte na lane do meio, e DOIS FOSSOS DE DRAGAO (norte e sul, no centro) com aneis de runas,
+  braseiros e muralha de pedra com 3 entradas (marcados em laranja no minimapa). Mata com copas folhudas, pedras
+  facetadas com musgo, cristais roxos na borda. KW=2.75, CS=16, MAPS=2 (o mundo continua do mesmo tamanho).
+  Os fossos ainda sao so a area/visual do objetivo (PITS no main.lua); o monstro do dragao ainda nao existe.
+
+--- v14: NPCs usam habilidades ---
+  Mono aliado (IA): Lamento (buff) quando ha heroi inimigo perto, Queixada (avanco + stun), Osso (projetil) e Chuva de Goticas.
+  Luminha inimiga (IA): Testa reluzente (reflete ataques), Finamentos (explosao em area), Passeio (investida) e Pega pra mimmm (encanta).
+  Cada IA tem recargas proprias (u.acd); silencio (E cachaca do JAJ) impede a IA de usar habilidades.
+
+--- v15: time inimigo variado + fantasmas da ult ---
+  Time inimigo: agora e Mono + Luminha + JAJ (antes eram 3 Luminhas). Cada um usa o proprio kit de IA
+  (Mono: osso/queixada/lamento/chuva; Luminha: testa/passeio/novelo/finamentos; JAJ: garrafas/xingar/tapinha/festa).
+  Garrafas, festa do JAJ e chuva do Mono agora respeitam o time de quem lanca (antes so valiam pro time 1).
+
+  Finamentos (R da Luminha) - fantasmas para quem esta FORA da dimensao:
+    quem esta dentro da arena aparece como FANTASMA no mapa real, na cor do seu time (roxo = time 1, rosa = time 2),
+    na posicao de onde sumiu + exatamente o mesmo deslocamento e a mesma animacao que fazem la dentro.
+    Tropas aparecem como almazinhas. Os fantasmas NAO colidem, nao sao alvo, nao recebem clique nem dano.
+    O chao onde o grupo sumiu mostra uma fenda roxa durante a ult.
+  A Luminha de IA (aliada ou inimiga) agora tambem abre a dimensao de verdade no R dela (so uma dimensao por vez).
+    Se ela levar o jogador, a camera vai pra arena; ao acabar, volta pro mapa.
+  Dentro da dimensao a IA vai direto no inimigo (campeao primeiro), sem recuar. Quem morre la volta ao ponto de origem.
+
+--- v16: LIGA DOS BABACAS - menu, escolha de personagem e de lado ---
+  Tela de titulo: JOGAR | ONLINE (em breve, desativado) | SAIR.  (setas/W S + Enter, ou clique)
+  Selecao: escolha o personagem (A/D, 1-3 ou CLIQUE no card; passar o mouse nao seleciona) e o LADO (W/S ou clique):
+    LADO ROXO = sua base a esquerda, seu time roxo | LADO ROSA = sua base a direita, seu time rosa.
+  JOGAR (Enter ou botao) comeca; VOLTAR/Esc volta ao titulo. Esc durante a partida e Enter no fim tambem voltam ao titulo.
+  No lado rosa o mapa e espelhado em logica: suas tropas/torres/lanes/IA aliada vao da direita pra esquerda e as
+  cores dos times se invertem (o time do jogador e sempre o "time 1" no codigo).
+  Para o online: o ponto de entrada e MN.startGame() -> newGame(personagem, lado); MN.side / SEL guardam a escolha.
