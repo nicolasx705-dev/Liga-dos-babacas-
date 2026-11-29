@@ -803,7 +803,7 @@ function newGame(char, side)
         ai = false, name = "Mono", hit = 42, hz = 50})
       h.baseRng = 190
       if char == "luminha" then
-        h.name = "Luminha"; h.hp = 780; h.max = 780; h.rng = 240; h.baseRng = 240; h.lum = true; h.dmg = 42; h.atkcd = 0.65; h.speed = 285; h.ranged = true
+        h.name = "Luminha"; h.hp = 550; h.max = 550; h.rng = 240; h.baseRng = 240; h.lum = true; h.dmg = 42; h.atkcd = 0.65; h.speed = 285; h.ranged = true
       end
       if char == "jaj" then
         h.name = "JAJ"; h.jaj = true; h.hp = 740; h.max = 740; h.rng = 175; h.dmg = 30; h.atkcd = 0.75; h.speed = 275
@@ -821,7 +821,7 @@ function newGame(char, side)
         o.hp, o.rng, o.dmg, o.atkcd, o.speed, o.name = 700, 190, 34, 0.8, 270, "Mono"
         o.kit = "mono"; o.acd = {q = 2 + i, w = 5 + i, e = 4 + i, r = 15 + 2 * i}
       elseif kind == "luminha" then
-        o.hp, o.rng, o.baseRng, o.dmg, o.atkcd, o.speed, o.name = 780, 220, 220, 38, 0.7, 255, "Luminha"
+        o.hp, o.rng, o.baseRng, o.dmg, o.atkcd, o.speed, o.name = 550, 220, 220, 38, 0.7, 255, "Luminha"
         o.lum = true; o.kit = "luminha"; o.acd = {q = 3 + i, w = 6 + i, e = 5 + i, r = 20 + 2 * i}
       else
         o.hp, o.rng, o.dmg, o.atkcd, o.speed, o.name = 740, 175, 30, 0.75, 275, "JAJ"
