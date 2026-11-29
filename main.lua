@@ -2791,5 +2791,3 @@ function love.draw()
     end
   end
 end
-/ /   t e s t e   p r o t e c a o  
- 
