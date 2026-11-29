@@ -59,4 +59,4 @@ Write-Host "  6. Você aprova → Merge (só você pode)"
 Write-Host ""
 Write-Host "⚠️  Ainda precisa:" -ForegroundColor Red
 Write-Host "  - GitHub Settings → Secrets → Actions → New secret: ANTHROPIC_API_KEY"
-Write-Host "  - Colar sua key do Claude (sk-ant-...)"
+Write-Host '  - Colar sua key do Claude (sk-ant-...)'
