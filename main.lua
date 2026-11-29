@@ -800,7 +800,7 @@ function newGame(char, side)
     local h
     if isP then   -- o jogador (so no time 1); os herois de IA de cada time vem logo abaixo
       h = newEnt({kind = "hero", team = team, x = hx, y = hy, home = {x = hx, y = hy},
-        hp = 600, r = 16, rng = 190, dmg = 34, atkcd = 0.8, speed = 270, sight = 300, ranged = true,
+        hp = 600, r = 16, rng = 210, dmg = 45, atkcd = 0.6, speed = 280, sight = 300, ranged = true,
         ai = false, name = "Mono", hit = 42, hz = 50})
       h.baseRng = 190
       if char == "luminha" then
@@ -819,7 +819,7 @@ function newGame(char, side)
       local o = {kind = "hero", team = tm, x = x, y = y, home = {x = x, y = y}, r = 16, sight = 300, ranged = true,
                  ai = true, hit = 42, hz = 50, lane = i, ally = (tm == 1) or nil}
       if kind == "mono" then
-        o.hp, o.rng, o.dmg, o.atkcd, o.speed, o.name = 600, 190, 34, 0.8, 270, "Mono"
+        o.hp, o.rng, o.dmg, o.atkcd, o.speed, o.name = 600, 210, 45, 0.6, 280, "Mono"
         o.kit = "mono"; o.acd = {q = 2 + i, w = 5 + i, e = 4 + i, r = 15 + 2 * i}
       elseif kind == "luminha" then
         o.hp, o.rng, o.baseRng, o.dmg, o.atkcd, o.speed, o.name = 550, 220, 220, 38, 0.7, 255, "Luminha"
@@ -2344,6 +2344,7 @@ local function drawHUD()
   lg.setFont(FT.s); lg.print(string.format("K/D/A  %d / %d / %d    CS %d   [segure Tab] placar", h.k or 0, h.d or 0, h.a or 0, h.cs or 0), 16, SH - pw - 70)
   lg.setColor(0, 0, 0, 0.7); lg.rectangle("fill", 16, SH - 12, pw, 8)
   lg.setColor(TC[1][1], TC[1][2], TC[1][3], 1); lg.rectangle("fill", 16, SH - 12, pw * h.hp / h.max, 8)
+  lg.setFont(FT.s); lg.setColor(1, 1, 1, 1); lg.printf(floor(h.hp) .. " / " .. floor(h.max), 16, SH - 12, pw, "center")
   if h.down then lg.setFont(FT.m); lg.setColor(1, 1, 1, 1); lg.printf("Renascendo em " .. math.ceil(h.respawn) .. "s", 0, SH / 2 - 120, SW, "center") end
   local bwid = 360; local bx = (SW - bwid) / 2
   lg.setColor(0, 0, 0, 0.6); lg.rectangle("fill", bx - 6, 10, bwid + 12, 22); lg.setColor(0.5, 0.5, 0.6, 1); lg.rectangle("fill", bx, 20, bwid, 3)
