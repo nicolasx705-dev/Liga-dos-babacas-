@@ -1,0 +1,120 @@
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  nvidia-review:
+    name: NVIDIA NIM Code Review
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
+      NVIDIA_BASE_URL: "https://integrate.api.nvidia.com/v1"
+      NVIDIA_MODEL: "meta/llama-3.1-70b-instruct"
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Get PR diff
+        id: diff
+        run: |
+          git fetch origin ${{ github.base_ref }}
+          git diff origin/${{ github.base_ref }}...HEAD > pr.diff
+          echo "diff<<EOF" >> $GITHUB_OUTPUT
+          cat pr.diff >> $GITHUB_OUTPUT
+          echo "EOF" >> $GITHUB_OUTPUT
+
+      - name: Run NVIDIA NIM Code Review
+        id: review
+        env:
+          DIFF: ${{ steps.diff.outputs.diff }}
+        run: |
+          cat > review_prompt.txt << 'EOF'
+You are a senior code reviewer. Analyze this diff for:
+1. Security: SQL injection, command injection, path traversal, XSS, eval(), hardcoded secrets
+2. Bugs: off-by-one, null deref, race conditions, memory leaks
+3. Breaking changes in public API
+4. Performance: O(n²) unnecessary, N+1 queries
+
+Output format: JSON array of findings, each with:
+- file: path
+- line: number
+- severity: "critical" | "high" | "medium" | "low"
+- message: description
+- suggestion: fix suggestion
+
+If CRITICAL found (RCE, secret leak, data loss), start message with "BLOCKED:"
+
+Diff:
+EOF
+          cat pr.diff >> review_prompt.txt
+
+          # Call NVIDIA NIM API
+          RESPONSE=$(curl -s -X POST "$NVIDIA_BASE_URL/chat/completions" \
+            -H "Authorization: Bearer $NVIDIA_API_KEY" \
+            -H "Content-Type: application/json" \
+            -d @- << JSON
+{
+  "model": "$NVIDIA_MODEL",
+  "messages": [
+    {"role": "system", "content": "You are a code reviewer. Output ONLY valid JSON array."},
+    {"role": "user", "content": "$(cat review_prompt.txt | sed 's/"/\\"/g' | sed ':a;N;s/\n/\\n/g;ta')"}
+  ],
+  "temperature": 0.1,
+  "max_tokens": 4000
+}
+JSON
+          )
+
+          echo "$RESPONSE" | jq -r '.choices[0].message.content' > review_result.json
+          cat review_result.json
+
+      - name: Post review comments
+        if: always()
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const result = JSON.parse(fs.readFileSync('review_result.json', 'utf8'));
+
+            if (!Array.isArray(result)) {
+              console.log('No valid findings');
+              return;
+            }
+
+            for (const finding of result) {
+              if (!finding.file || !finding.line) continue;
+
+              const severity = finding.severity || 'medium';
+              const prefix = severity === 'critical' ? '🚨 BLOCKED: ' : '';
+
+              await github.rest.pulls.createReviewComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                pull_number: context.payload.pull_request.number,
+                body: `${prefix}${finding.message}\n\n**Sugestão:** ${finding.suggestion || 'N/A'}`,
+                commit_id: context.payload.pull_request.head.sha,
+                path: finding.file,
+                line: finding.line,
+                side: 'RIGHT'
+              });
+            }
+
+            // Overall summary
+            const critical = result.filter(f => f.severity === 'critical').length;
+            const high = result.filter(f => f.severity === 'high').length;
+            const summary = critical > 0 ? '🚨 BLOCKED' : high > 0 ? '⚠️ NEEDS FIXES' : '✅ APPROVED';
+
+            await github.rest.pulls.createReview({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              pull_number: context.payload.pull_request.number,
+              event: critical > 0 ? 'REQUEST_CHANGES' : 'APPROVE',
+              body: `${summary} - NVIDIA NIM Review\n\n${result.length} findings (${critical} critical, ${high} high)`
+            });
