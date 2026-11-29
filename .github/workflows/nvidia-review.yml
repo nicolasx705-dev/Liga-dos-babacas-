@@ -26,21 +26,17 @@ jobs:
         run: |
           git fetch origin ${{ github.base_ref }}
           git diff origin/${{ github.base_ref }}...HEAD > pr.diff
-          echo "diff<<EOF" >> $GITHUB_OUTPUT
-          cat pr.diff >> $GITHUB_OUTPUT
-          echo "EOF" >> $GITHUB_OUTPUT
 
       - name: Run NVIDIA NIM Code Review
         id: review
-        env:
-          DIFF: ${{ steps.diff.outputs.diff }}
         run: |
-          cat > review_prompt.txt << 'EOF'
+          # Build prompt safely
+          cat > review_prompt.txt << 'PROMPT_EOF'
 You are a senior code reviewer. Analyze this diff for:
 1. Security: SQL injection, command injection, path traversal, XSS, eval(), hardcoded secrets
 2. Bugs: off-by-one, null deref, race conditions, memory leaks
 3. Breaking changes in public API
-4. Performance: O(n²) unnecessary, N+1 queries
+4. Performance: O(n^2) unnecessary, N+1 queries
 
 Output format: JSON array of findings, each with:
 - file: path
@@ -52,24 +48,25 @@ Output format: JSON array of findings, each with:
 If CRITICAL found (RCE, secret leak, data loss), start message with "BLOCKED:"
 
 Diff:
-EOF
+PROMPT_EOF
           cat pr.diff >> review_prompt.txt
 
           # Call NVIDIA NIM API
+          PROMPT=$(cat review_prompt.txt | python3 -c "import sys, json; print(json.dumps(sys.stdin.read()))")
           RESPONSE=$(curl -s -X POST "$NVIDIA_BASE_URL/chat/completions" \
             -H "Authorization: Bearer $NVIDIA_API_KEY" \
             -H "Content-Type: application/json" \
-            -d @- << JSON
+            -d @- << CURL_EOF
 {
   "model": "$NVIDIA_MODEL",
   "messages": [
     {"role": "system", "content": "You are a code reviewer. Output ONLY valid JSON array."},
-    {"role": "user", "content": "$(cat review_prompt.txt | sed 's/"/\\"/g' | sed ':a;N;s/\n/\\n/g;ta')"}
+    {"role": "user", "content": $PROMPT}
   ],
   "temperature": 0.1,
   "max_tokens": 4000
 }
-JSON
+CURL_EOF
           )
 
           echo "$RESPONSE" | jq -r '.choices[0].message.content' > review_result.json
@@ -82,18 +79,14 @@ JSON
           script: |
             const fs = require('fs');
             const result = JSON.parse(fs.readFileSync('review_result.json', 'utf8'));
-
             if (!Array.isArray(result)) {
               console.log('No valid findings');
               return;
             }
-
             for (const finding of result) {
               if (!finding.file || !finding.line) continue;
-
               const severity = finding.severity || 'medium';
               const prefix = severity === 'critical' ? '🚨 BLOCKED: ' : '';
-
               await github.rest.pulls.createReviewComment({
                 owner: context.repo.owner,
                 repo: context.repo.repo,
@@ -105,12 +98,9 @@ JSON
                 side: 'RIGHT'
               });
             }
-
-            // Overall summary
             const critical = result.filter(f => f.severity === 'critical').length;
             const high = result.filter(f => f.severity === 'high').length;
             const summary = critical > 0 ? '🚨 BLOCKED' : high > 0 ? '⚠️ NEEDS FIXES' : '✅ APPROVED';
-
             await github.rest.pulls.createReview({
               owner: context.repo.owner,
               repo: context.repo.repo,
