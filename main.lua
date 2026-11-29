@@ -800,14 +800,14 @@ function newGame(char, side)
     local h
     if isP then   -- o jogador (so no time 1); os herois de IA de cada time vem logo abaixo
       h = newEnt({kind = "hero", team = team, x = hx, y = hy, home = {x = hx, y = hy},
-        hp = 700, r = 16, rng = 190, dmg = 34, atkcd = 0.8, speed = 270, sight = 300, ranged = true,
+        hp = 600, r = 16, rng = 190, dmg = 34, atkcd = 0.8, speed = 270, sight = 300, ranged = true,
         ai = false, name = "Mono", hit = 42, hz = 50})
       h.baseRng = 190
       if char == "luminha" then
         h.name = "Luminha"; h.hp = 550; h.max = 550; h.rng = 240; h.baseRng = 240; h.lum = true; h.dmg = 42; h.atkcd = 0.65; h.speed = 285; h.ranged = true
       end
       if char == "jaj" then
-        h.name = "JAJ"; h.jaj = true; h.hp = 740; h.max = 740; h.rng = 175; h.dmg = 30; h.atkcd = 0.75; h.speed = 275
+        h.name = "JAJ"; h.jaj = true; h.hp = 480; h.max = 480; h.rng = 175; h.dmg = 30; h.atkcd = 0.75; h.speed = 275
         h.shield = SHIELD_AMT; h.shT = 0
       end
       G.hero = h
@@ -819,13 +819,13 @@ function newGame(char, side)
       local o = {kind = "hero", team = tm, x = x, y = y, home = {x = x, y = y}, r = 16, sight = 300, ranged = true,
                  ai = true, hit = 42, hz = 50, lane = i, ally = (tm == 1) or nil}
       if kind == "mono" then
-        o.hp, o.rng, o.dmg, o.atkcd, o.speed, o.name = 700, 190, 34, 0.8, 270, "Mono"
+        o.hp, o.rng, o.dmg, o.atkcd, o.speed, o.name = 600, 190, 34, 0.8, 270, "Mono"
         o.kit = "mono"; o.acd = {q = 2 + i, w = 5 + i, e = 4 + i, r = 15 + 2 * i}
       elseif kind == "luminha" then
         o.hp, o.rng, o.baseRng, o.dmg, o.atkcd, o.speed, o.name = 550, 220, 220, 38, 0.7, 255, "Luminha"
         o.lum = true; o.kit = "luminha"; o.acd = {q = 3 + i, w = 6 + i, e = 5 + i, r = 20 + 2 * i}
       else
-        o.hp, o.rng, o.dmg, o.atkcd, o.speed, o.name = 740, 175, 30, 0.75, 275, "JAJ"
+        o.hp, o.rng, o.dmg, o.atkcd, o.speed, o.name = 480, 175, 30, 0.75, 275, "JAJ"
         o.jaj = true; o.shield = SHIELD_AMT; o.shT = 0
         o.kit = "jaj"; o.acd = {q = 3 + i, w = 4 + i, e = 6 + i, r = 25 + 2 * i}
       end
