@@ -6,7 +6,7 @@
 $REPO = "nicolasx705-dev/Liga-dos-babacas-"
 $BRANCH = "master"
 
-Write-Host "🔒 Configurando branch protection para $REPO:$BRANCH..." -ForegroundColor Cyan
+Write-Host "Configurando branch protection para $REPO:$BRANCH..." -ForegroundColor Cyan
 
 # 1. Branch Protection Rules
 $protection = @{
@@ -23,7 +23,7 @@ $protection = @{
 } | ConvertTo-Json -Depth 5
 
 gh api "repos/$REPO/branches/$BRANCH/protection" -X PUT --input - <<< $protection
-Write-Host "✅ Branch protection aplicada" -ForegroundColor Green
+Write-Host "Branch protection aplicada" -ForegroundColor Green
 
 # 2. CODEOWNERS
 if (-not (Test-Path ".github/CODEOWNERS")) {
@@ -31,9 +31,9 @@ if (-not (Test-Path ".github/CODEOWNERS")) {
     git add .github/CODEOWNERS
     git commit -m "chore: add CODEOWNERS"
     git push
-    Write-Host "✅ CODEOWNERS criado e pushado" -ForegroundColor Green
+    Write-Host "CODEOWNERS criado e pushado" -ForegroundColor Green
 } else {
-    Write-Host "✅ CODEOWNERS já existe" -ForegroundColor Green
+    Write-Host "CODEOWNERS ja existe" -ForegroundColor Green
 }
 
 # 3. Secret scanning + Dependabot
@@ -46,17 +46,17 @@ $security = @{
 } | ConvertTo-Json -Depth 5
 
 gh api "repos/$REPO" -X PATCH --input - <<< $security
-Write-Host "✅ Secret scanning + Dependabot habilitados" -ForegroundColor Green
+Write-Host "Secret scanning + Dependabot habilitados" -ForegroundColor Green
 
 Write-Host ""
-Write-Host "🎉 PRONTO! Fluxo agora:" -ForegroundColor Yellow
+Write-Host "PRONTO! Fluxo agora:" -ForegroundColor Yellow
 Write-Host "  1. git checkout -b feature/x"
-Write-Host "  2. ...edita código..."
+Write-Host "  2. ...edita codigo..."
 Write-Host "  3. git push -u origin feature/x"
 Write-Host "  4. gh pr create  (abre PR)"
-Write-Host "  5. CI roda → Claude review comenta inline"
-Write-Host "  6. Você aprova → Merge (só você pode)"
+Write-Host "  5. CI roda -> Claude review comenta inline"
+Write-Host "  6. Voce aprova -> Merge (so voce pode)"
 Write-Host ""
-Write-Host "⚠️  Ainda precisa:" -ForegroundColor Red
-Write-Host "  - GitHub Settings → Secrets → Actions → New secret: ANTHROPIC_API_KEY"
-Write-Host '  - Colar sua key do Claude (sk-ant-...)'
+Write-Host "Ainda precisa:" -ForegroundColor Red
+Write-Host "  - GitHub Settings > Secrets > Actions > New secret: ANTHROPIC_API_KEY"
+Write-Host "  - Colar sua key do Claude (sk-ant-...)"

@@ -4,13 +4,13 @@
 # Rode ESTE SCRIPT no seu terminal (PowerShell/Git Bash)
 # ============================================
 
-# Requer: gh auth login (já feito uma vez)
+# Requer: gh auth login (ja feito uma vez)
 # Requer: repo nicolasx705-dev/Liga-dos-babacas-
 
 REPO="nicolasx705-dev/Liga-dos-babacas-"
 BRANCH="master"
 
-echo "🔒 Configurando branch protection para $REPO:$BRANCH..."
+echo "Configurando branch protection para $REPO:$BRANCH..."
 
 # 1. Branch Protection Rules
 gh api "repos/$REPO/branches/$BRANCH/protection" \
@@ -22,33 +22,33 @@ gh api "repos/$REPO/branches/$BRANCH/protection" \
   -f allow_force_pushes=false \
   -f allow_deletions=false
 
-echo "✅ Branch protection aplicada"
+echo "Branch protection aplicada"
 
 # 2. Verifica se CODEOWNERS existe
 if [ -f .github/CODEOWNERS ]; then
-  echo "✅ CODEOWNERS já existe"
+  echo "CODEOWNERS ja existe"
 else
   echo "* @nicolasx705-dev" > .github/CODEOWNERS
   git add .github/CODEOWNERS
   git commit -m "chore: add CODEOWNERS"
   git push
-  echo "✅ CODEOWNERS criado e pushado"
+  echo "CODEOWNERS criado e pushado"
 fi
 
 # 3. Habilita secret scanning & dependabot (via API)
 gh api "repos/$REPO" -X PATCH -f security_and_analysis='{"secret_scanning":{"status":"enabled"},"secret_scanning_push_protection":{"status":"enabled"},"dependabot_security_updates":{"status":"enabled"}}'
 
-echo "✅ Secret scanning + Dependabot habilitados"
+echo "Secret scanning + Dependabot habilitados"
 
 echo ""
-echo "🎉 PRONTO! Fluxo agora:"
+echo "PRONTO! Fluxo agora:"
 echo "  1. git checkout -b feature/x"
-echo "  2. ...edita código..."
+echo "  2. ...edita codigo..."
 echo "  3. git push -u origin feature/x"
 echo "  4. gh pr create  (abre PR)"
-echo "  5. CI roda → Claude review comenta inline"
-echo "  6. Você aprova → Merge (só você pode)"
+echo "  5. CI roda -> Claude review comenta inline"
+echo "  6. Voce aprova -> Merge (so voce pode)"
 echo ""
-echo "⚠️  Ainda precisa:"
-echo "  - GitHub Settings → Secrets → Actions → New secret: ANTHROPIC_API_KEY"
+echo "Ainda precisa:"
+echo "  - GitHub Settings > Secrets > Actions > New secret: ANTHROPIC_API_KEY"
 echo "  - Colar sua key do Claude (sk-ant-...)"
