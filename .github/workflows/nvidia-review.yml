@@ -7,14 +7,10 @@ permissions:
   pull-requests: write
 
 jobs:
-  nvidia-review:
-    name: NVIDIA NIM Code Review
+  code-review:
+    name: Code Review (Static Analysis)
     runs-on: ubuntu-latest
-    timeout-minutes: 15
-    env:
-      NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
-      NVIDIA_BASE_URL: "https://integrate.api.nvidia.com/v1"
-      NVIDIA_MODEL: "google/gemma-2-9b-it"
+    timeout-minutes: 10
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -26,85 +22,84 @@ jobs:
         run: |
           git fetch origin ${{ github.base_ref }}
           git diff origin/${{ github.base_ref }}...HEAD > pr.diff
+          echo "FILES_CHANGED<<EOF" >> $GITHUB_OUTPUT
+          git diff --name-only origin/${{ github.base_ref }}...HEAD >> $GITHUB_OUTPUT
+          echo "EOF" >> $GITHUB_OUTPUT
 
-      - name: Run NVIDIA NIM Code Review
-        id: review
+      - name: Basic Static Analysis
+        id: analysis
         run: |
-          # Build prompt safely
-          cat > review_prompt.txt << 'PROMPT_EOF'
-You are a senior code reviewer. Analyze this diff for:
-1. Security: SQL injection, command injection, path traversal, XSS, eval(), hardcoded secrets
-2. Bugs: off-by-one, null deref, race conditions, memory leaks
-3. Breaking changes in public API
-4. Performance: O(n^2) unnecessary, N+1 queries
+          # Count changes
+          ADDED=$(grep -c '^+' pr.diff || true)
+          REMOVED=$(grep -c '^-' pr.diff || true)
+          FILES=$(cat <<'EOF' ${{ steps.diff.outputs.FILES_CHANGED }} EOF | wc -l)
 
-Output format: JSON array of findings, each with:
-- file: path
-- line: number
-- severity: "critical" | "high" | "medium" | "low"
-- message: description
-- suggestion: fix suggestion
+          # Check for common issues
+          echo "## Static Analysis Results" > review_result.md
+          echo "" >> review_result.md
+          echo "**Files changed:** $FILES" >> review_result.md
+          echo "**Lines added:** $ADDED" >> review_result.md
+          echo "**Lines removed:** $REMOVED" >> review_result.md
+          echo "" >> review_result.md
 
-If CRITICAL found (RCE, secret leak, data loss), start message with "BLOCKED:"
+          # Check for common Lua issues
+          if grep -q 'print(' pr.diff; then
+            echo "⚠️ **Warning:** Found \`print()\` calls (debug code?)" >> review_result.md
+          fi
 
-Diff:
-PROMPT_EOF
-          cat pr.diff >> review_prompt.txt
+          if grep -q 'TODO\|FIXME\|XXX' pr.diff; then
+            echo "📝 **Note:** Found TODO/FIXME comments" >> review_result.md
+          fi
 
-          # Call NVIDIA NIM API
-          PROMPT=$(cat review_prompt.txt | python3 -c "import sys, json; print(json.dumps(sys.stdin.read()))")
-          RESPONSE=$(curl -s -X POST "$NVIDIA_BASE_URL/chat/completions" \
-            -H "Authorization: Bearer $NVIDIA_API_KEY" \
-            -H "Content-Type: application/json" \
-            -d @- << CURL_EOF
-{
-  "model": "$NVIDIA_MODEL",
-  "messages": [
-    {"role": "system", "content": "You are a code reviewer. Output ONLY valid JSON array."},
-    {"role": "user", "content": $PROMPT}
-  ],
-  "temperature": 0.1,
-  "max_tokens": 4000
-}
-CURL_EOF
-          )
+          if grep -q '//' pr.diff; then
+            echo "⚠️ **Warning:** Found \`//\` comments (Lua uses \`--\`)" >> review_result.md
+          fi
 
-          echo "$RESPONSE" | jq -r '.choices[0].message.content' > review_result.json
-          cat review_result.json
+          if grep -q 'error\|Error\|ERROR' pr.diff; then
+            echo "⚠️ **Warning:** Found error-related code" >> review_result.md
+          fi
 
-      - name: Post review comments
+          # Check for syntax errors in Lua files
+          for file in $(echo "${{ steps.diff.outputs.FILES_CHANGED }}" | grep '\.lua$'); do
+            if [ -f "$file" ]; then
+              if ! luac -p "$file" 2>/dev/null; then
+                echo "❌ **Error:** Syntax error in $file" >> review_result.md
+              fi
+            fi
+          done
+
+          echo "" >> review_result.md
+          echo "---" >> review_result.md
+          echo "*Automated static analysis - review code manually for logic errors*" >> review_result.md
+
+      - name: Post review comment
         if: always()
         uses: actions/github-script@v7
         with:
           script: |
             const fs = require('fs');
-            const result = JSON.parse(fs.readFileSync('review_result.json', 'utf8'));
-            if (!Array.isArray(result)) {
-              console.log('No valid findings');
-              return;
-            }
-            for (const finding of result) {
-              if (!finding.file || !finding.line) continue;
-              const severity = finding.severity || 'medium';
-              const prefix = severity === 'critical' ? '🚨 BLOCKED: ' : '';
-              await github.rest.pulls.createReviewComment({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                pull_number: context.payload.pull_request.number,
-                body: `${prefix}${finding.message}\n\n**Sugestão:** ${finding.suggestion || 'N/A'}`,
-                commit_id: context.payload.pull_request.head.sha,
-                path: finding.file,
-                line: finding.line,
-                side: 'RIGHT'
-              });
-            }
-            const critical = result.filter(f => f.severity === 'critical').length;
-            const high = result.filter(f => f.severity === 'high').length;
-            const summary = critical > 0 ? '🚨 BLOCKED' : high > 0 ? '⚠️ NEEDS FIXES' : '✅ APPROVED';
+            const result = fs.readFileSync('review_result.md', 'utf8');
+
+            await github.rest.pulls.createReviewComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              pull_number: context.payload.pull_request.number,
+              body: result,
+              commit_id: context.payload.pull_request.head.sha,
+              path: '.github/workflows/nvidia-review.yml',
+              line: 1,
+              side: 'RIGHT'
+            });
+
+            // Overall summary
+            const hasError = result.includes('❌');
+            const hasWarning = result.includes('⚠️');
+            const summary = hasError ? '🚨 NEEDS FIXES' : hasWarning ? '⚠️ REVIEW NEEDED' : '✅ LOOKS GOOD';
+
             await github.rest.pulls.createReview({
               owner: context.repo.owner,
               repo: context.repo.repo,
               pull_number: context.payload.pull_request.number,
-              event: critical > 0 ? 'REQUEST_CHANGES' : 'APPROVE',
-              body: `${summary} - NVIDIA NIM Review\n\n${result.length} findings (${critical} critical, ${high} high)`
+              event: hasError ? 'REQUEST_CHANGES' : 'COMMENT',
+              body: `${summary} - Automated Static Analysis\n\nCheck the comment above for details.`
             });
