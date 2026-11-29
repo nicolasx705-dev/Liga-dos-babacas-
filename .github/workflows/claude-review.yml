@@ -1,0 +1,63 @@
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  claude-review:
+    name: 🤖 Claude Code Review
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Run Claude Code Review
+        uses: anthropics/claude-code-action@v1
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          prompt: |
+            ## Code Review de Segurança e Qualidade
+
+            Analise **apenas os arquivos alterados neste PR** (diff).
+
+            ### 🔴 CRÍTICO — Se encontrar, comece com "🚨 BLOQUEADO:" e explique:
+            - RCE / Command Injection / Code Injection (eval, exec, shell, subprocess)
+            - SQL Injection / NoSQL Injection
+            - Path Traversal / Directory Traversal
+            - Secrets hardcoded (API keys, tokens, passwords, private keys)
+            - XSS / HTML Injection em saída não sanitizada
+            - Deserialização insegura (pickle, yaml.load, marshal)
+            - Data loss / corruptão de save/arquivos do usuário
+
+            ### 🟡 ALTO — Requer correção antes do merge:
+            - Bugs de lógica (off-by-one, null deref, race condition)
+            - Memory leaks / resource leaks (file handles, timers, conexões)
+            - Performance: O(n²) desnecessário, N+1 queries, alocações em loop
+            - Breaking changes em API pública sem migração
+            - Falta de validação de input do usuário/jogador
+
+            ### 🟢 MÉDIO — Sugestões:
+            - Código duplicado (DRY)
+            - Nomes confusos, magic numbers
+            - Test coverage gaps
+            - Logging/debug deixado em produção
+
+            ### 📝 FORMATO DE SAÍDA:
+            Comente **inline no PR** (usa a ferramenta do GitHub) em cada arquivo/linha.
+            Se houver 🚨 BLOQUEADO, **não aprove** — o PR fica "Changes Requested".
+            Se só 🟡/🟢: aprove com "✅ Aprovado com sugestões" ou "⚠️ Precisa ajustes".
+
+            ### CONTEXTO DO PROJETO:
+            - Jogo 2D isométrico MOBA (LÖVE2D / Lua 5.1)
+            - main.lua = ~2800 linhas, single-file game logic
+            - Assets: sprites PNG, map.png, collision.png
+            - Sem dependências externas além do LÖVE
+            - Variáveis globais: G (game state), cam, LANES, etc.
+EOF
