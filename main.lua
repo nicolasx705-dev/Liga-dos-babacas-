@@ -586,9 +586,9 @@ local function reviveHero(u)
   u.down = false; u.hp = u.max; u.x, u.y = u.home.x, u.home.y; u.dest, u.tgt = nil, nil; u.amove, u.tgtA = nil, nil
   u.lx, u.ly = u.x, u.y
 end
-local function regen(u, dt)   -- fonte do nucleo: cura rapido (~3s pra encher) num raio maior; fora da base regen lenta
+local function regen(u, dt)   -- fonte do nucleo: cura rapido (~4s pra encher) num raio maior; fora da base regen lenta
   local inBase = dist(u, G.cores[u.team]) < 300
-  u.hp = min(u.max, u.hp + (inBase and (180 + 0.20 * u.max) or 3) * dt)
+  u.hp = min(u.max, u.hp + (inBase and (120 + 0.15 * u.max) or 3) * dt)
 end
 
 local function isHeroFoe(e) return e.kind == "hero" end
@@ -649,7 +649,8 @@ local function heroAI(u, dt)
   if u.hp < u.max * 0.3 then u.retreat = true elseif u.hp > u.max * 0.85 then u.retreat = false end
   local moving = false
   if u.retreat then
-    moving = navMove(u, u.home.x, u.home.y, dt)
+    local core = G.cores[u.team]
+    moving = navMove(u, core.x, core.y, dt)  -- vai pro circulo roxo do nucleo curar
   else
     local t = foeNear(u, u.sight)
     if t then
