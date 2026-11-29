@@ -514,7 +514,7 @@ local function foeNear(u, range, prefer, noBuild)
   return best
 end
 
-local function spdOf(u) return u.speed * (u.buffT > 0 and 1.15 or 1) * (u.aura > 0 and 1.2 or 1) * ((u.slow or 0) > 0 and 0.5 or 1) * ((u.slapT or 0) > 0 and 1.35 or 1) end
+local function spdOf(u) return u.speed * (u.buffT > 0 and 1.15 or 1) * (u.aura > 0 and 1.2 or 1) * ((u.slow or 0) > 0 and 0.5 or 1) * ((u.slapT or 0) > 0 and 1.35 or 1) * ((u.partySlow or false) and 0.5 or 1) end
 local function moveTo(u, tx, ty, dt)
   local dx, dy = tx - u.x, ty - u.y; local d = sqrt(dx * dx + dy * dy)
   if d < 3 then return false end
@@ -1214,9 +1214,10 @@ local function jajR()
   G.cds.r = LUM.cd("r")
   h.dest, h.tgt = nil, nil
   h.cast = {t = 0, dur = 1.1, frames = {"ult1", "ult2", "ult3", "ult4", "ult5", "ult6", "ult7"}}
-  G.jz[#G.jz + 1] = {kind = "party", x = h.x, y = h.y, r = 190, t = 0, dur = 6.5, rate = 60}
+  G.jz[#G.jz + 1] = {kind = "party", x = h.x, y = h.y, r = 190, t = 0, dur = 6.5, rate = 60, follow = h}
   h.shield = min(200, (h.shield or 0) + 110)
   h.partyT = 6.5
+  h.partySlow = true
   addFloat(h.x, h.y, "Miau... <3", {1, 0.6, 0.95}, 1.6)
   addFloat(h.x, h.y - 26, "Festa das Gatinhas!", {0.85, 0.7, 1}, 1.6)
 end
@@ -1276,8 +1277,8 @@ aiAbilities = function(u)
     if A.r <= 0 and isHero and d <= 520 and (ally or u.hp < u.max * 0.6) then   -- Festa das Gatinhas
       A.r = 40; u.face = face; u.dest = nil
       u.cast = {t = 0, dur = 1.1, frames = {"ult1", "ult2", "ult3", "ult4", "ult5", "ult6", "ult7"}}
-      G.jz[#G.jz + 1] = {kind = "party", x = u.x, y = u.y, r = 190, t = 0, dur = 6.5, rate = 60, team = u.team}
-      u.shield = min(200, (u.shield or 0) + 110); u.partyT = 6.5
+      G.jz[#G.jz + 1] = {kind = "party", x = u.x, y = u.y, r = 190, t = 0, dur = 6.5, rate = 60, team = u.team, follow = u}
+      u.shield = min(200, (u.shield or 0) + 110); u.partyT = 6.5; u.partySlow = true
       addFloat(u.x, u.y, "Festa das Gatinhas!", {0.85, 0.7, 1}, 1.6); return
     end
     if A.w <= 0 and d <= 430 then                                        -- garrafa: agua cura aliados, cachaca queima
@@ -1634,6 +1635,11 @@ function love.update(dt)
     end
     for i = #G.jz, 1, -1 do
       local z = G.jz[i]; z.t = z.t + dt
+      -- party zone follows the caster (JAJ)
+      if z.kind == "party" and z.follow and alive(z.follow) then
+        z.x, z.y = z.follow.x, z.follow.y
+        z.follow.partySlow = true
+      end
       if z.kind == "heal" or z.kind == "party" then
         for _, e in ipairs(G.ents) do
           if e.team == (z.team or 1) and (e.kind == "minion" or e.kind == "hero") and alive(e) and dist(e, z) < z.r + e.r then
@@ -1650,7 +1656,10 @@ function love.update(dt)
           end
         end
       end
-      if z.t >= z.dur then table.remove(G.jz, i) end
+      if z.t >= z.dur then
+        if z.kind == "party" and z.follow then z.follow.partySlow = false end
+        table.remove(G.jz, i)
+      end
     end
     for i = #G.lzones, 1, -1 do
       local z = G.lzones[i]; z.t = z.t + dt; z.tick = z.tick - dt
