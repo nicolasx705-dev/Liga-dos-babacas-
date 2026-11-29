@@ -586,9 +586,9 @@ local function reviveHero(u)
   u.down = false; u.hp = u.max; u.x, u.y = u.home.x, u.home.y; u.dest, u.tgt = nil, nil; u.amove, u.tgtA = nil, nil
   u.lx, u.ly = u.x, u.y
 end
-local function regen(u, dt)   -- fonte do nucleo: cura rapido (~5s pra encher) num raio maior; fora da base regen lenta
+local function regen(u, dt)   -- fonte do nucleo: cura rapido (~3s pra encher) num raio maior; fora da base regen lenta
   local inBase = dist(u, G.cores[u.team]) < 300
-  u.hp = min(u.max, u.hp + (inBase and (90 + 0.10 * u.max) or 3) * dt)
+  u.hp = min(u.max, u.hp + (inBase and (180 + 0.20 * u.max) or 3) * dt)
 end
 
 local function isHeroFoe(e) return e.kind == "hero" end
