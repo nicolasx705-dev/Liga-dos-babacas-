@@ -18,6 +18,9 @@ TC.PURPLE, TC.PINK = TC[1], TC[2]
 local FLIP = false             -- true = jogador na base da DIREITA (lado rosa)
 local function pathOf(team, lane) return ((team == 1) ~= FLIP) and lane or lane.rev end
 local CD = {q = 5, w = 12, e = 8, r = 40}
+local TOWER_RNG = 260   -- reduzido de 280 p/ evitar hit na jungle
+local MINION_SIGHT = 160 -- reduzido de 200 p/ nao sair da lane
+local GOTHIC_CAP = 9     -- max stacks de goticas
 local ANIM = {
   walk = {41, 42, 43, 44, 45, 46}, walk2 = {53, 54, 55, 56, 57}, throw = {33, 34},
   lament = {58, 59, 60}, bite = {72, 73, 75}, rain = {60, 64, 64},
@@ -514,7 +517,7 @@ local function foeNear(u, range, prefer, noBuild)
   return best
 end
 
-local function spdOf(u) return u.speed * (u.buffT > 0 and 1.15 or 1) * (u.aura > 0 and 1.2 or 1) * ((u.slow or 0) > 0 and 0.5 or 1) * ((u.slapT or 0) > 0 and 1.35 or 1) end
+local function spdOf(u) return u.speed * (u.buffT > 0 and 1.15 or 1) * (u.aura > 0 and 1.2 or 1) * ((u.slow or 0) > 0 and 0.5 or 1) * ((u.slapT or 0) > 0 and 1.35 or 1) * ((u.partySlow or false) and 0.5 or 1) end
 local function moveTo(u, tx, ty, dt)
   local dx, dy = tx - u.x, ty - u.y; local d = sqrt(dx * dx + dy * dy)
   if d < 3 then return false end
@@ -598,7 +601,7 @@ local function heroPlayer(h, dt)
   local moving = false
   if h.dest then
     moving = navMove(h, h.dest.x, h.dest.y, dt)
-    if not moving then h.dest = nil end
+    if not moving then h.dest = nil; h.previewPath = nil end
   elseif h.tgt then
     if dist(h, h.tgt) - h.tgt.r <= h.rng then
       h.face = faceTo(h, h.tgt)
@@ -634,6 +637,12 @@ local aiAbilities     -- habilidades dos herois controlados pela IA (definido ap
 local function heroAI(u, dt)
   if u.acd then for k, v in pairs(u.acd) do u.acd[k] = max(0, v - dt) end end
   if aiAbilities and not u.cast and (u.silence or 0) <= 0 then aiAbilities(u) end
+  -- target stickiness: reduce flickering
+  if u.tgt and alive(u.tgt) and dist(u, u.tgt) <= u.sight + 50 then
+    -- keep current target if still valid and in range
+  else
+    u.tgt = nil
+  end
   if u.realm then      -- dentro da dimensao: sem retirada nem lane, vai direto no inimigo (campeao primeiro)
     local t = foeNear(u, 9999, isHeroFoe)
     local mv = false
@@ -659,18 +668,33 @@ local function heroAI(u, dt)
       else moving = navMove(u, t.x, t.y, dt) end
     else
       local f, fd = nil, -1
+      local core = G.cores[u.team]
       for _, e in ipairs(G.ents) do
         if e.kind == "minion" and e.team == u.team and not e.dead then
-          local d = dist(e, G.cores[u.team])
-          if u.lane and LANES[u.lane] then      -- cada heroi de IA prefere a propria lane (espalha o time)
+          local d = dist(e, core)
+          -- prefer minions in same lane, not too far from core
+          if u.lane and LANES[u.lane] then
             local want = pathOf(u.team, LANES[u.lane])
             if e.path == want then d = d + 5000 end
+          end
+          -- ignore minions deep in enemy territory (past river)
+          local laneProgress = laneT(e.x, e.y)
+          if (u.team == 1 and laneProgress > 0.7) or (u.team == 2 and laneProgress < 0.3) then
+            d = d - 10000  -- deprioritize
           end
           if d > fd then fd, f = d, e end
         end
       end
-      if f then if dist(u, f) > 120 then moving = navMove(u, f.x, f.y, dt) end
-      else moving = navMove(u, u.home.x, u.home.y, dt) end
+      -- if no minion, or minion too far, attack core if in range
+      local coreDist = dist(u, core)
+      if f and dist(u, f) > 120 then
+        moving = navMove(u, f.x, f.y, dt)
+      elseif coreDist <= u.rng + core.r + 50 then
+        -- attack core directly
+        moving = navMove(u, core.x, core.y, dt)
+      else
+        moving = navMove(u, u.home.x, u.home.y, dt)
+      end
     end
   end
   u.moving = moving
@@ -743,7 +767,11 @@ local function step(u, dt)
     else u.lastTgt = nil; u.hits = 0 end
   elseif u.kind == "minion" then
     local t = foeNear(u, u.sight)
-    if t then
+    local onPath = u.path and #u.path > 0
+    local pathDist = onPath and dist(u, {x = u.path[u.wp].x, y = u.path[u.wp].y}) or 9999
+    -- only chase enemy if they're close to our lane path (within 200 units)
+    local shouldChase = t and onPath and pathDist < 200
+    if shouldChase then
       if dist(u, t) - t.r <= u.rng then if u.cd <= 0 then attack(u, t) end
       else navMove(u, t.x, t.y, dt) end
     else
@@ -766,7 +794,7 @@ local function spawnWave()
         local p = pathPos(path, 60 + i * 34); local rg = (i == 3)
         local mx, my = nearestFree(p.x, p.y)
         newEnt({kind = "minion", team = team, x = mx, y = my, hp = rg and 95 or 190, r = 10,
-                rng = rg and 160 or 50, dmg = rg and 15 or 12, atkcd = rg and 1.2 or 0.9, speed = rg and 85 or 105, sight = 200,
+                rng = rg and 160 or 50, dmg = rg and 15 or 12, atkcd = rg and 1.2 or 0.9, speed = rg and 85 or 105, sight = MINION_SIGHT,
                 ranged = rg, hit = 30, hz = 25, path = path, wp = 2})
       end
     end
@@ -790,7 +818,7 @@ function newGame(char, side)
       for _, f in ipairs({0.17, 0.33}) do
         local p = pathPos(path, pathLen(path) * f)
         local tx, ty = nearestFree(p.x, p.y)
-        newEnt({kind = "tower", team = team, x = tx, y = ty, hp = 750, r = 20, rng = 280, dmg = 85,
+        newEnt({kind = "tower", team = team, x = tx, y = ty, hp = 750, r = 20, rng = TOWER_RNG, dmg = 85,
                 atkcd = 1.0, ranged = true, hit = 48, hz = 55})
       end
     end
@@ -1213,9 +1241,10 @@ local function jajR()
   G.cds.r = LUM.cd("r")
   h.dest, h.tgt = nil, nil
   h.cast = {t = 0, dur = 1.1, frames = {"ult1", "ult2", "ult3", "ult4", "ult5", "ult6", "ult7"}}
-  G.jz[#G.jz + 1] = {kind = "party", x = h.x, y = h.y, r = 190, t = 0, dur = 6.5, rate = 60}
+  G.jz[#G.jz + 1] = {kind = "party", x = h.x, y = h.y, r = 190, t = 0, dur = 6.5, rate = 60, follow = h}
   h.shield = min(200, (h.shield or 0) + 110)
   h.partyT = 6.5
+  h.partySlow = true  -- JAJ mais lento durante ult
   addFloat(h.x, h.y, "Miau... <3", {1, 0.6, 0.95}, 1.6)
   addFloat(h.x, h.y - 26, "Festa das Gatinhas!", {0.85, 0.7, 1}, 1.6)
 end
@@ -1275,8 +1304,8 @@ aiAbilities = function(u)
     if A.r <= 0 and isHero and d <= 520 and (ally or u.hp < u.max * 0.6) then   -- Festa das Gatinhas
       A.r = 40; u.face = face; u.dest = nil
       u.cast = {t = 0, dur = 1.1, frames = {"ult1", "ult2", "ult3", "ult4", "ult5", "ult6", "ult7"}}
-      G.jz[#G.jz + 1] = {kind = "party", x = u.x, y = u.y, r = 190, t = 0, dur = 6.5, rate = 60, team = u.team}
-      u.shield = min(200, (u.shield or 0) + 110); u.partyT = 6.5
+      G.jz[#G.jz + 1] = {kind = "party", x = u.x, y = u.y, r = 190, t = 0, dur = 6.5, rate = 60, team = u.team, follow = u}
+      u.shield = min(200, (u.shield or 0) + 110); u.partyT = 6.5; u.partySlow = true
       addFloat(u.x, u.y, "Festa das Gatinhas!", {0.85, 0.7, 1}, 1.6); return
     end
     if A.w <= 0 and d <= 430 then                                        -- garrafa: agua cura aliados, cachaca queima
@@ -1525,6 +1554,15 @@ function love.update(dt)
     for k, v in pairs(G.cds) do G.cds[k] = max(0, v - dt * (1 + G.cdr)) end
     G.spawn = G.spawn - dt
     if G.spawn <= 0 then G.spawn = 22; spawnWave() end
+    -- gothic camp spawns (so para Mono, max GOTHIC_CAP stacks)
+    if G.char == "mono" and not h.ai and G.stacks < GOTHIC_CAP then
+      G.dropT = (G.dropT or 3) - dt
+      if G.dropT <= 0 then
+        G.dropT = 8 + random() * 4  -- 8-12s entre spawns
+        local c = CAMPS[random(1, #CAMPS)]
+        if c then spawnDrop(c.x + random(-40, 40), c.y + random(-40, 40)) end
+      end
+    end
     if G.char == "mono" and not h.ai then     -- alcance do Mono cresce com as goticas que ele carrega
       h.rng = (h.baseRng or 190) + G.stacks * GOT_RNG
     end
@@ -1633,6 +1671,12 @@ function love.update(dt)
     end
     for i = #G.jz, 1, -1 do
       local z = G.jz[i]; z.t = z.t + dt
+      -- party zone follows the caster (JAJ)
+      if z.kind == "party" and z.follow and alive(z.follow) then
+        z.x, z.y = z.follow.x, z.follow.y
+        -- apply slow to JAJ during party
+        if z.follow.jaj then z.follow.partySlow = true end
+      end
       if z.kind == "heal" or z.kind == "party" then
         for _, e in ipairs(G.ents) do
           if e.team == (z.team or 1) and (e.kind == "minion" or e.kind == "hero") and alive(e) and dist(e, z) < z.r + e.r then
@@ -1649,7 +1693,10 @@ function love.update(dt)
           end
         end
       end
-      if z.t >= z.dur then table.remove(G.jz, i) end
+      if z.t >= z.dur then
+        if z.kind == "party" and z.follow then z.follow.partySlow = false end
+        table.remove(G.jz, i)
+      end
     end
     for i = #G.lzones, 1, -1 do
       local z = G.lzones[i]; z.t = z.t + dt; z.tick = z.tick - dt
@@ -1962,6 +2009,8 @@ function love.mousepressed(mx, my, b)
         local dx, dy = nearestFree(clamp((mx - rx) / rw * MW, 20, MW - 20), clamp((my - ry) / rh * MH, 20, MH - 20))
         local h = G.hero
         h.navT = 0; h.amove = nil; h.tgtA = nil; h.tgt = nil; h.dest = {x = dx, y = dy}
+        -- path preview (GPS)
+        h.previewPath = findPath(h.x, h.y, dx, dy)
       end
       return
     end
@@ -1983,6 +2032,8 @@ function love.mousepressed(mx, my, b)
     local dx, dy = nearestFree(clamp(wx, 20, MW - 20), clamp(wy, 20, MH - 20))
     h.dest = {x = dx, y = dy}; h.tgt = nil
     G.fx[#G.fx + 1] = {ring = true, x = h.dest.x, y = h.dest.y, t = 0, dur = 0.35, rad = 30}
+    -- path preview (GPS)
+    h.previewPath = findPath(h.x, h.y, dx, dy)
   end
 end
 function love.keypressed(k)
@@ -2711,6 +2762,22 @@ function love.draw()
     lg.setColor(0.07, 0.0, 0.16, 0.66 * min(open, fade)); lg.rectangle("fill", 0, 0, SW, SH)
     lg.setStencilTest()
     lg.setColor(1, 0.55, 0.95, 0.8 * min(open, fade)); lg.setLineWidth(3); isoEll("line", z.x, z.y, z.r * 0.97)
+  end
+  -- path preview (GPS)
+  if G.hero.previewPath and #G.hero.previewPath > 1 and not hr then
+    lg.setColor(0.6, 1, 0.7, 0.7); lg.setLineWidth(3 * Z)
+    for i = 2, #G.hero.previewPath do
+      local a = G.hero.previewPath[i-1]; local b = G.hero.previewPath[i]
+      local ax, ay = proj(a.x, a.y, 0); local bx, by = proj(b.x, b.y, 0)
+      lg.line(ax, ay, bx, by)
+    end
+    -- waypoint markers
+    for i = 1, #G.hero.previewPath do
+      local w = G.hero.previewPath[i]
+      local wx, wy = proj(w.x, w.y, 0)
+      lg.circle("fill", wx, wy, 4 * Z)
+    end
+    lg.setLineWidth(1)
   end
   do   -- fog of war: escurece (com blur) o que nenhuma unidade sua enxerga; visao cortada pelas paredes
     local vis = G.vis
